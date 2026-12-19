@@ -1,4 +1,3 @@
-
 const PITCH_API = "https://api.pitchapi.dev/v1";
 
 const corsHeaders = {
@@ -10,7 +9,10 @@ const corsHeaders = {
 function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: { ...corsHeaders, "Content-Type": "application/json" }
+    headers: {
+      ...corsHeaders,
+      "Content-Type": "application/json"
+    }
   });
 }
 
@@ -20,13 +22,19 @@ async function pitch(path, env) {
   }
 
   const response = await fetch(`${PITCH_API}${path}`, {
-    headers: { "X-API-KEY": env.PITCHAPI_KEY }
+    headers: {
+      "X-API-KEY": env.PITCHAPI_KEY
+    }
   });
 
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
-    throw new Error(data.message || data.error || `PitchAPI returned ${response.status}`);
+    throw new Error(
+      data.message ||
+      data.error ||
+      `PitchAPI returned ${response.status}`
+    );
   }
 
   return data;
@@ -34,28 +42,37 @@ async function pitch(path, env) {
 
 function getArray(data) {
   if (Array.isArray(data)) return data;
-  if (Array.isArray(data?.response)) return data.response;
-  if (Array.isArray(data?.data)) return data.data;
-  if (Array.isArray(data?.matches)) return data.matches;
-  if (Array.isArray(data?.leagues)) return data.leagues;
+
+  for (const key of ["response", "data", "matches", "leagues"]) {
+    if (Array.isArray(data?.[key])) return data[key];
+  }
+
   return [];
 }
 
-function getLeagueName(item) {
-  return item?.name || item?.league?.name || item?.competition?.name || "";
+function leagueName(item) {
+  return item?.name ||
+    item?.league?.name ||
+    item?.competition?.name ||
+    "";
 }
 
-function getCountry(item) {
-  return item?.country?.name || item?.country || "";
+function countryName(item) {
+  return item?.country?.name ||
+    item?.country ||
+    "";
 }
 
-function getTeamName(team) {
+function teamName(team) {
   if (typeof team === "string") return team;
-  return team?.name || team?.team?.name || "";
+
+  return team?.name ||
+    team?.team?.name ||
+    "";
 }
 
-function getTeam(match, side) {
-  return getTeamName(
+function team(match, side) {
+  return teamName(
     match?.teams?.[side] ||
     match?.[side] ||
     match?.[side + "Team"] ||
@@ -63,7 +80,7 @@ function getTeam(match, side) {
   );
 }
 
-function isFinished(match) {
+function finished(match) {
   const status = String(
     match?.fixture?.status?.short ||
     match?.status?.short ||
@@ -71,111 +88,135 @@ function isFinished(match) {
     ""
   ).toUpperCase();
 
-  return ["FT", "AET", "PEN", "FINISHED", "COMPLETED"].includes(status);
+  return [
+    "FT",
+    "AET",
+    "PEN",
+    "FINISHED",
+    "COMPLETED"
+  ].includes(status);
 }
 
-function getGoals(match, side) {
-  const value = match?.goals?.[side] ??
+function goals(match, side) {
+  const value =
+    match?.goals?.[side] ??
     match?.score?.fullTime?.[side] ??
     match?.score?.[side] ??
     match?.[side + "Score"];
 
-  const n = Number(value);
-  return Number.isFinite(n) ? n : null;
+  const number = Number(value);
+
+  return Number.isFinite(number)
+    ? number
+    : null;
 }
 
 function average(values) {
-  return values.length ? values.reduce((a,b) => a+b,0) / values.length : 0;
+  return values.length
+    ? values.reduce((a, b) => a + b, 0) / values.length
+    : 0;
 }
 
 function poisson(lambda, goals) {
   let factorial = 1;
-  for (let i = 2; i <= goals; i++) factorial *= i;
-  return Math.exp(-lambda) * Math.pow(lambda, goals) / factorial;
+
+  for (let i = 2; i <= goals; i++) {
+    factorial *= i;
+  }
+
+  return Math.exp(-lambda) *
+    Math.pow(lambda, goals) /
+    factorial;
 }
 
-function roundPct(value) {
+function percentage(value) {
   return Math.round(value * 1000) / 10;
 }
 
-function scoreModel(homeLambda, awayLambda) {
-  let home = 0, draw = 0, away = 0, over25 = 0, btts = 0;
-
-  for (let h = 0; h <= 8; h++) {
-    for (let a = 0; a <= 8; a++) {
-      const probability = poisson(homeLambda,h) * poisson(awayLambda,a);
-
-      if (h > a) home += probability;
-      else if (h === a) draw += probability;
-      else away += probability;
-
-      if (h + a > 2) over25 += probability;
-      if (h > 0 && a > 0) btts += probability;
-    }
-  }
-
-  return {
-    homeWin: roundPct(home),
-    draw: roundPct(draw),
-    awayWin: roundPct(away),
-    over25: roundPct(over25),
-    under25: roundPct(1 - over25),
-    bothTeamsToScore: roundPct(btts),
-    homeExpectedGoals: Math.round(homeLambda * 100) / 100,
-    awayExpectedGoals: Math.round(awayLambda * 100) / 100
-  };
-}
-
 async function findLeague(name, country, env) {
-  const data = await pitch("/leagues", env);
-  const leagues = getArray(data);
-  const wanted = name.toLowerCase();
+  const leagues = getArray(
+    await pitch("/leagues", env)
+  );
+
+  const wantedName = name.toLowerCase();
   const wantedCountry = country.toLowerCase();
 
-  let matches = leagues.filter(item =>
-    getLeagueName(item).toLowerCase() === wanted
+  let found = leagues.filter(item =>
+    leagueName(item).toLowerCase() === wantedName
   );
 
   if (wantedCountry) {
-    matches = matches.filter(item =>
-      getCountry(item).toLowerCase() === wantedCountry
+    found = found.filter(item =>
+      countryName(item).toLowerCase() === wantedCountry
     );
   }
 
-  return matches[0] || null;
+  if (!found.length && name) {
+    found = leagues.filter(item =>
+      leagueName(item).toLowerCase().includes(wantedName)
+    );
+
+    if (wantedCountry) {
+      found = found.filter(item =>
+        countryName(item).toLowerCase().includes(wantedCountry)
+      );
+    }
+  }
+
+  return found[0] || null;
 }
 
 async function getLeagueMatches(league, season, env) {
-  const id = league?.id || league?.league?.id;
-  if (!id) throw new Error("The selected league did not include a usable league ID.");
+  const id = league?.id ||
+    league?.league?.id;
 
-  let path = `/leagues/${encodeURIComponent(id)}/matches?status=played`;
-  if (season) path += `&season=${encodeURIComponent(season)}`;
+  if (!id) {
+    throw new Error(
+      "Competition did not include a usable league ID."
+    );
+  }
 
-  const data = await pitch(path, env);
-  return getArray(data);
+  let path =
+    `/leagues/${encodeURIComponent(id)}/matches?status=played`;
+
+  if (season) {
+    path += `&season=${encodeURIComponent(season)}`;
+  }
+
+  return getArray(await pitch(path, env));
 }
 
-function teamRates(matches, teamName) {
-  const name = teamName.toLowerCase();
+function teamRates(matches, teamNameValue) {
+  const target = teamNameValue.toLowerCase();
+
   const relevant = matches.filter(match => {
-    const home = getTeam(match,"home").toLowerCase();
-    const away = getTeam(match,"away").toLowerCase();
-    return home === name || away === name;
-  }).filter(match => isFinished(match));
+    const home = team(match, "home").toLowerCase();
+    const away = team(match, "away").toLowerCase();
 
-  const recent = relevant.slice(-10);
-  const scored = [], conceded = [];
+    return finished(match) &&
+      (home === target || away === target);
+  }).slice(-10);
 
-  for (const match of recent) {
-    const home = getTeam(match,"home").toLowerCase();
-    const isHome = home === name;
-    const own = getGoals(match,isHome ? "home" : "away");
-    const opponent = getGoals(match,isHome ? "away" : "home");
+  const scored = [];
+  const conceded = [];
 
-    if (own !== null && opponent !== null) {
-      scored.push(own);
-      conceded.push(opponent);
+  for (const match of relevant) {
+    const isHome =
+      team(match, "home").toLowerCase() === target;
+
+    const ownGoals = goals(
+      match,
+      isHome ? "home" : "away"
+    );
+
+    const opponentGoals = goals(
+      match,
+      isHome ? "away" : "home"
+    );
+
+    if (ownGoals !== null && opponentGoals !== null) {
+      scored.push(ownGoals);
+      conceded.push(opponentGoals);
     }
   }
 
@@ -186,157 +227,528 @@ function teamRates(matches, teamName) {
   };
 }
 
-async function analyzeRealFootball(url, env) {
-  const home = (url.searchParams.get("home") || "").trim();
-  const away = (url.searchParams.get("away") || "").trim();
-  const leagueName = (url.searchParams.get("league") || "").trim();
-  const country = (url.searchParams.get("country") || "").trim();
-  const season = (url.searchParams.get("season") || "").trim();
+/*
+ * Statistical market calculations.
+ * These are model estimates from historical match data.
+ * They are NOT live bookmaker odds.
+ */
 
-  if (!home || !away || !leagueName) {
-    return json({ error: "Home team, away team and league are required." },400);
+function calculateMarkets(homeLambda, awayLambda) {
+  let homeWin = 0;
+  let draw = 0;
+  let awayWin = 0;
+  let btts = 0;
+
+  const totals = {};
+
+  const goalLines = [
+    0.5,
+    1.5,
+    2.5,
+    3.5,
+    4.5
+  ];
+
+  for (let h = 0; h <= 10; h++) {
+    for (let a = 0; a <= 10; a++) {
+      const probability =
+        poisson(homeLambda, h) *
+        poisson(awayLambda, a);
+
+      if (h > a) {
+        homeWin += probability;
+      } else if (h === a) {
+        draw += probability;
+      } else {
+        awayWin += probability;
+      }
+
+      if (h > 0 && a > 0) {
+        btts += probability;
+      }
+
+      for (const line of goalLines) {
+        totals[line] = totals[line] || 0;
+
+        if (h + a > line) {
+          totals[line] += probability;
+        }
+      }
+    }
   }
 
-  const league = await findLeague(leagueName,country,env);
+  const markets = [
+    {
+      market: "Home win",
+      probability: percentage(homeWin)
+    },
+    {
+      market: "Draw",
+      probability: percentage(draw)
+    },
+    {
+      market: "Away win",
+      probability: percentage(awayWin)
+    },
+    {
+      market: "Double chance: Home or Draw",
+      probability: percentage(homeWin + draw)
+    },
+    {
+      market: "Double chance: Away or Draw",
+      probability: percentage(awayWin + draw)
+    },
+    {
+      market: "Double chance: Home or Away",
+      probability: percentage(homeWin + awayWin)
+    },
+    {
+      market: "Both teams to score — Yes",
+      probability: percentage(btts)
+    },
+    {
+      market: "Both teams to score — No",
+      probability: percentage(1 - btts)
+    }
+  ];
+
+  for (const line of goalLines) {
+    markets.push({
+      market: `Over ${line} goals`,
+      probability: percentage(totals[line])
+    });
+
+    markets.push({
+      market: `Under ${line} goals`,
+      probability: percentage(1 - totals[line])
+    });
+  }
+
+  return markets.sort(
+    (a, b) => b.probability - a.probability
+  );
+}
+
+async function analyseFixture(fixture, options, env) {
+  const home = String(fixture.home || "").trim();
+  const away = String(fixture.away || "").trim();
+
+  if (!home || !away) {
+    return {
+      fixture: `${home} vs ${away}`,
+      error: "Fixture is missing a home or away team.",
+      bestMarket: null,
+      markets: []
+    };
+  }
+
+  if (!options.league) {
+    return {
+      home,
+      away,
+      fixture: `${home} vs ${away}`,
+      error: "Competition is not known. Enter the competition above to analyse this fixture.",
+      bestMarket: null,
+      markets: []
+    };
+  }
+
+  const league = await findLeague(
+    options.league,
+    options.country,
+    env
+  );
+
   if (!league) {
-    return json({
-      error: "The requested league could not be matched. Check the league name and country."
-    },404);
+    return {
+      home,
+      away,
+      fixture: `${home} vs ${away}`,
+      error: `Could not match competition: ${options.league}`,
+      bestMarket: null,
+      markets: []
+    };
   }
 
-  const matches = await getLeagueMatches(league,season,env);
-  const homeRates = teamRates(matches,home);
-  const awayRates = teamRates(matches,away);
+  const matches = await getLeagueMatches(
+    league,
+    options.season,
+    env
+  );
+
+  const homeRates = teamRates(matches, home);
+  const awayRates = teamRates(matches, away);
 
   if (homeRates.games < 3 || awayRates.games < 3) {
-    return json({
-      error: "There is not enough completed match data for both teams. At least three usable matches per team are required."
-    },422);
+    return {
+      home,
+      away,
+      fixture: `${home} vs ${away}`,
+      error: "Insufficient completed match history. At least three usable matches per team are required.",
+      bestMarket: null,
+      markets: []
+    };
   }
 
-  const leagueHomeAverage = average(matches.filter(isFinished)
-    .map(m => getGoals(m,"home")).filter(v => v !== null));
-  const leagueAwayAverage = average(matches.filter(isFinished)
-    .map(m => getGoals(m,"away")).filter(v => v !== null));
+  const played = matches.filter(finished);
 
-  const baseHome = leagueHomeAverage || 1.35;
-  const baseAway = leagueAwayAverage || 1.10;
+  const leagueHomeAverage =
+    average(
+      played
+        .map(match => goals(match, "home"))
+        .filter(value => value !== null)
+    ) || 1.35;
 
-  const homeAttack = homeRates.scored / baseHome;
-  const homeDefence = homeRates.conceded / baseAway;
-  const awayAttack = awayRates.scored / baseAway;
-  const awayDefence = awayRates.conceded / baseHome;
+  const leagueAwayAverage =
+    average(
+      played
+        .map(match => goals(match, "away"))
+        .filter(value => value !== null)
+    ) || 1.10;
 
-  const homeLambda = Math.max(0.15,Math.min(4,baseHome * homeAttack * awayDefence));
-  const awayLambda = Math.max(0.15,Math.min(4,baseAway * awayAttack * homeDefence));
+  const homeAttack =
+    homeRates.scored / leagueHomeAverage;
+
+  const homeDefence =
+    homeRates.conceded / leagueAwayAverage;
+
+  const awayAttack =
+    awayRates.scored / leagueAwayAverage;
+
+  const awayDefence =
+    awayRates.conceded / leagueHomeAverage;
+
+  const homeLambda = Math.max(
+    0.15,
+    Math.min(
+      4,
+      leagueHomeAverage *
+      homeAttack *
+      awayDefence
+    )
+  );
+
+  const awayLambda = Math.max(
+    0.15,
+    Math.min(
+      4,
+      leagueAwayAverage *
+      awayAttack *
+      homeDefence
+    )
+  );
+
+  const markets = calculateMarkets(
+    homeLambda,
+    awayLambda
+  );
+
+  const candidate = markets[0];
+
+  /*
+   * A market is displayed as a selection only if
+   * the model estimates at least 65%.
+   * This does not mean it is guaranteed.
+   */
+
+  const bestMarket =
+    candidate && candidate.probability >= 65
+      ? candidate
+      : null;
+
+  return {
+    home,
+    away,
+    fixture: `${home} vs ${away}`,
+    league: leagueName(league),
+
+    sample: {
+      home: homeRates.games,
+      away: awayRates.games
+    },
+
+    expectedGoals: {
+      home: Number(homeLambda.toFixed(2)),
+      away: Number(awayLambda.toFixed(2))
+    },
+
+    markets,
+    bestMarket,
+
+    message: bestMarket
+      ? "Highest-probability model market based on available league results."
+      : "No market met Match IQ's 65% confidence display threshold."
+  };
+}
+
+/*
+ * Batch endpoint:
+ * Receives only the fixtures extracted from the screenshot.
+ * It does not search for or add unrelated fixtures.
+ */
+
+async function batchAnalysis(request, env) {
+  let body;
+
+  try {
+    body = await request.json();
+  } catch {
+    return json({
+      error: "Invalid JSON body."
+    }, 400);
+  }
+
+  const fixtures = Array.isArray(body.fixtures)
+    ? body.fixtures
+    : [];
+
+  if (!fixtures.length) {
+    return json({
+      error: "No screenshot fixtures were supplied."
+    }, 400);
+  }
+
+  if (fixtures.length > 30) {
+    return json({
+      error: "A maximum of 30 fixtures can be analysed per screenshot."
+    }, 400);
+  }
+
+  const options = {
+    league: String(body.league || "").trim(),
+    country: String(body.country || "").trim(),
+    season: String(body.season || "").trim()
+  };
+
+  const results = [];
+
+  for (const fixture of fixtures) {
+    try {
+      const result = await analyseFixture(
+        fixture,
+        options,
+        env
+      );
+
+      results.push(result);
+    } catch (error) {
+      results.push({
+        home: fixture.home,
+        away: fixture.away,
+        fixture: `${fixture.home} vs ${fixture.away}`,
+        error: error.message,
+        bestMarket: null,
+        markets: []
+      });
+    }
+  }
 
   return json({
-    success:true,
-    message:"A statistical estimate was calculated from available completed league matches.",
-    fixture:`${home} vs ${away}`,
-    league:getLeagueName(league),
-    country:getCountry(league),
-    dataProvider:"PitchAPI",
-    sample:{
-      homeTeamMatches:homeRates.games,
-      awayTeamMatches:awayRates.games
-    },
-    predictions:scoreModel(homeLambda,awayLambda),
-    disclaimer:"These are statistical estimates, not guaranteed outcomes. Team availability, lineups, injuries and other factors may not be included."
+    success: true,
+    count: results.length,
+    results,
+
+    oddsProvider: "Not connected",
+
+    disclaimer:
+      "Markets shown are statistical probability estimates derived from PitchAPI historical match results. No bookmaker odds feed is connected, and no outcome is guaranteed."
+  });
+}
+
+async function singleAnalysis(url, env) {
+  const fixture = {
+    home: url.searchParams.get("home"),
+    away: url.searchParams.get("away")
+  };
+
+  const options = {
+    league: url.searchParams.get("league") || "",
+    country: url.searchParams.get("country") || "",
+    season: url.searchParams.get("season") || ""
+  };
+
+  const result = await analyseFixture(
+    fixture,
+    options,
+    env
+  );
+
+  if (result.error) {
+    return json({
+      error: result.error
+    }, 422);
+  }
+
+  return json({
+    success: true,
+    ...result,
+
+    dataProvider: "PitchAPI",
+
+    predictions: Object.fromEntries(
+      result.markets.map(item => [
+        item.market,
+        item.probability
+      ])
+    ),
+
+    disclaimer:
+      "Statistical estimates only; not guaranteed outcomes."
   });
 }
 
 function validOdds(value) {
-  const n = Number(value);
-  return Number.isFinite(n) && n > 1 ? n : null;
+  const number = Number(value);
+
+  return Number.isFinite(number) && number > 1
+    ? number
+    : null;
 }
 
 async function virtualReview(request) {
   let body;
-  try { body = await request.json(); }
-  catch { return json({error:"Invalid JSON body."},400); }
+
+  try {
+    body = await request.json();
+  } catch {
+    return json({
+      error: "Invalid JSON body."
+    }, 400);
+  }
 
   const home = String(body.home || "").trim();
   const away = String(body.away || "").trim();
-  const provider = String(body.provider || "Other / unknown").trim();
 
-  if (!home || !away) return json({error:"Both participants are required."},400);
-
-  const odds = {
-    Home:validOdds(body.odds?.home),
-    Draw:validOdds(body.odds?.draw),
-    Away:validOdds(body.odds?.away)
-  };
-
-  const available = Object.entries(odds).filter(([,v]) => v !== null);
-  let impliedProbabilities = null;
-
-  if (available.length) {
-    const raw = available.map(([name,value]) => [name,1/value]);
-    const total = raw.reduce((sum,item) => sum + item[1],0);
-    impliedProbabilities = Object.fromEntries(
-      raw.map(([name,value]) => [name,Math.round(value/total*1000)/10])
-    );
+  if (!home || !away) {
+    return json({
+      error: "Both participants are required."
+    }, 400);
   }
 
+  const values = {
+    Home: validOdds(body.odds?.home),
+    Draw: validOdds(body.odds?.draw),
+    Away: validOdds(body.odds?.away)
+  };
+
+  const rows = Object.entries(values)
+    .filter(([, value]) => value !== null);
+
+  const total = rows.reduce(
+    (sum, [, value]) => sum + 1 / value,
+    0
+  );
+
+  const impliedProbabilities = rows.length
+    ? Object.fromEntries(
+        rows.map(([name, value]) => [
+          name,
+          percentage((1 / value) / total)
+        ])
+      )
+    : null;
+
   return json({
-    success:true,
-    fixture:`${home} vs ${away}`,
-    provider,
+    success: true,
+    fixture: `${home} vs ${away}`,
+    provider: String(body.provider || "Other"),
     impliedProbabilities,
-    message:available.length
-      ? "These percentages are normalised implied probabilities from the odds you supplied. They are not an independent prediction or proof of a provider connection."
-      : "No valid odds were supplied. There is not enough verified evidence to rank an outcome.",
-    disclaimer:"Virtual football may use random-number generation. Past results and participant names do not reliably predict future results. No live bookmaker feed was queried."
+
+    message: rows.length
+      ? "Normalised implied probabilities calculated from the odds you entered."
+      : "No valid odds supplied.",
+
+    disclaimer:
+      "This is not a live provider connection or an independent prediction."
   });
 }
 
-async function handleApi(request, env, url) {
-  if (url.pathname === "/api/health" && request.method === "GET") {
+async function handle(request, env, url) {
+  if (
+    url.pathname === "/api/health" &&
+    request.method === "GET"
+  ) {
     return json({
-      service:"Match IQ API",
-      status:"running",
-      pitchApi:env.PITCHAPI_KEY ? "configured" : "missing secret",
-      database: "not connected by this Worker version",
-      predictionEngine:"Poisson statistical baseline",
-      endpoints:[
+      service: "Match IQ API",
+      status: "running",
+
+      pitchApi: env.PITCHAPI_KEY
+        ? "configured"
+        : "missing secret",
+
+      oddsProvider:
+        "Not connected — PitchAPI does not provide bookmaker odds",
+
+      predictionEngine:
+        "Poisson model using PitchAPI historical match results",
+
+      endpoints: [
         "/api/health",
         "/api/leagues",
-        "/api/analyze?home=Arsenal&away=Chelsea&league=Premier%20League&country=England",
+        "/api/analyze",
+        "/api/analyze/batch",
         "/api/virtual/review"
       ]
     });
   }
 
-  if (url.pathname === "/api/leagues" && request.method === "GET") {
-    const data = await pitch("/leagues",env);
-    const search = (url.searchParams.get("search") || "").toLowerCase();
-    let leagues = getArray(data);
+  if (
+    url.pathname === "/api/leagues" &&
+    request.method === "GET"
+  ) {
+    const data = getArray(
+      await pitch("/leagues", env)
+    );
 
-    if (search) {
-      leagues = leagues.filter(item =>
-        `${getLeagueName(item)} ${getCountry(item)}`.toLowerCase().includes(search)
-      );
-    }
+    const search = (
+      url.searchParams.get("search") || ""
+    ).toLowerCase();
 
-    return json({success:true,leagues});
+    const leagues = search
+      ? data.filter(item =>
+          `${leagueName(item)} ${countryName(item)}`
+            .toLowerCase()
+            .includes(search)
+        )
+      : data;
+
+    return json({
+      success: true,
+      leagues
+    });
   }
 
-  if (url.pathname === "/api/analyze" && request.method === "GET") {
-    return analyzeRealFootball(url,env);
+  if (
+    url.pathname === "/api/analyze" &&
+    request.method === "GET"
+  ) {
+    return singleAnalysis(url, env);
   }
 
-  if (url.pathname === "/api/virtual/review" && request.method === "POST") {
+  if (
+    url.pathname === "/api/analyze/batch" &&
+    request.method === "POST"
+  ) {
+    return batchAnalysis(request, env);
+  }
+
+  if (
+    url.pathname === "/api/virtual/review" &&
+    request.method === "POST"
+  ) {
     return virtualReview(request);
   }
 
   if (url.pathname === "/api/live") {
     return json({
-      error:"Live scores are not enabled. A live-score provider must be connected first."
-    },501);
+      error:
+        "Live scores are not enabled. A live-score provider must be connected first."
+    }, 501);
   }
 
-  return json({error:"API endpoint not found."},404);
+  return json({
+    error: "API endpoint not found."
+  }, 404);
 }
 
 export default {
@@ -344,14 +756,21 @@ export default {
     const url = new URL(request.url);
 
     if (request.method === "OPTIONS") {
-      return new Response(null,{status:204,headers:corsHeaders});
+      return new Response(null, {
+        status: 204,
+        headers: corsHeaders
+      });
     }
 
     if (url.pathname.startsWith("/api/")) {
       try {
-        return await handleApi(request,env,url);
+        return await handle(request, env, url);
       } catch (error) {
-        return json({error:error.message || "Internal server error."},500);
+        return json({
+          error:
+            error.message ||
+            "Internal server error."
+        }, 500);
       }
     }
 
@@ -359,6 +778,8 @@ export default {
       return env.ASSETS.fetch(request);
     }
 
-    return json({error:"Website assets binding is unavailable."},500);
+    return json({
+      error: "Website assets binding is unavailable."
+    }, 500);
   }
 };
