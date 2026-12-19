@@ -7,8 +7,7 @@ compatibility_date = "2026-12-18"
 APP_NAME = "Match IQ"
 
 # Configure these as Cloudflare Worker secrets:
-#
-# APISPORTS_KEY
+# PITCHAPI_KEY
 # DATABASE_URL
 #
 # Never put secret values in this file.
