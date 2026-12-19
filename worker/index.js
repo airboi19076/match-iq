@@ -181,7 +181,6 @@ function scoreModel(homeLambda, awayLambda) {
 
 async function getLeagues(env) {
   const data = await pitch("/leagues", env);
-
   return getArray(data, ["leagues"]);
 }
 
@@ -220,7 +219,6 @@ async function getLeagueMatches(league, season, env) {
     "/leagues/" + encodeURIComponent(league.id) + "/matches";
 
   const params = new URLSearchParams();
-
   params.set("status", "played");
 
   if (season) {
@@ -230,7 +228,6 @@ async function getLeagueMatches(league, season, env) {
   path += "?" + params.toString();
 
   const data = await pitch(path, env);
-
   return getArray(data, ["matches"]);
 }
 
@@ -308,17 +305,8 @@ async function analyze(url, env, origin) {
     }, 400, origin);
   }
 
-  const league = await findLeague(
-    leagueName,
-    country,
-    env
-  );
-
-  const matches = await getLeagueMatches(
-    league,
-    season,
-    env
-  );
+  const league = await findLeague(leagueName, country, env);
+  const matches = await getLeagueMatches(league, season, env);
 
   if (!matches.length) {
     throw new Error(
@@ -408,13 +396,26 @@ export default {
       });
     }
 
+    const url = new URL(request.url);
+
+    // Serve the real Match IQ website and its static files.
+    // Cloudflare serves the root index.html through this binding.
+    if (!url.pathname.startsWith("/api/")) {
+      if (!env.ASSETS) {
+        return json({
+          error: "Website assets are not configured.",
+          instruction: "Check the [assets] configuration in wrangler.toml."
+        }, 500, origin);
+      }
+
+      return env.ASSETS.fetch(request);
+    }
+
     if (request.method !== "GET") {
       return json({
         error: "Only GET requests are supported."
       }, 405, origin);
     }
-
-    const url = new URL(request.url);
 
     try {
       if (url.pathname === "/api/health") {
@@ -424,7 +425,8 @@ export default {
           provider: env.PITCHAPI_KEY
             ? "PitchAPI configured"
             : "Missing PITCHAPI_KEY",
-          predictionEngine: "Poisson baseline"
+          predictionEngine: "Poisson baseline",
+          website: "Static assets enabled"
         }, 200, origin);
       }
 
@@ -462,20 +464,8 @@ export default {
         }, 501, origin);
       }
 
-      if (url.pathname === "/") {
-        return json({
-          service: "Match IQ API",
-          status: "running",
-          endpoints: [
-            "/api/health",
-            "/api/leagues",
-            "/api/analyze?home=Arsenal&away=Chelsea&league=Premier%20League&country=England"
-          ]
-        }, 200, origin);
-      }
-
       return json({
-        error: "Not found"
+        error: "API endpoint not found."
       }, 404, origin);
 
     } catch (error) {
