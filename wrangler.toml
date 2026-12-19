@@ -1,4 +1,3 @@
-
 name = "match-iq-api"
 main = "worker/index.js"
 compatibility_date = "2026-12-18"
@@ -11,8 +10,7 @@ directory = "."
 binding = "ASSETS"
 run_worker_first = true
 
-# Configure these as Cloudflare Worker secrets:
+# Cloudflare Worker secret:
 # PITCHAPI_KEY
-# DATABASE_URL
 #
 # Never put secret values in this file.
