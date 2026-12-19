@@ -1,1122 +1,370 @@
 
-<!doctype html>
+<!DOCTYPE html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
 <meta name="theme-color" content="#08111d">
-<title>Match IQ | Football Intelligence</title>
-
+<title>Match IQ | Football Analysis</title>
+<script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
 <style>
-:root{
-  --bg:#08111d;
-  --panel:#111e2e;
-  --panel2:#17283b;
-  --line:#2a3d54;
-  --txt:#f4f7fb;
-  --muted:#9aabc0;
-  --green:#16c784;
-  --gold:#f4c45e;
-  --red:#ff7474
-}
-
+:root{--bg:#08111d;--panel:#101d2c;--panel2:#142438;--green:#16c784;--gold:#e9bd55;--text:#edf4fb;--muted:#9aabbd;--border:#26384b;--red:#ff7373}
 *{box-sizing:border-box}
-
-body{
-  margin:0;
-  background:var(--bg);
-  color:var(--txt);
-  font:15px Arial,sans-serif
-}
-
-header{
-  position:sticky;
-  top:0;
-  z-index:4;
-  background:#08111df2;
-  border-bottom:1px solid var(--line);
-  padding:16px max(18px,calc((100% - 1120px)/2));
-  display:flex;
-  align-items:center;
-  justify-content:space-between
-}
-
-.brand{
-  font-size:23px;
-  font-weight:900;
-  letter-spacing:.5px
-}
-
-.brand span{color:var(--green)}
-
-.tag{
-  font-size:11px;
-  color:var(--green)
-}
-
-nav{
-  display:flex;
-  gap:8px;
-  overflow:auto;
-  padding:12px max(16px,calc((100% - 1120px)/2));
-  border-bottom:1px solid var(--line)
-}
-
-nav button,.btn{
-  border:1px solid var(--line);
-  border-radius:10px;
-  padding:11px 14px;
-  background:var(--panel);
-  color:var(--txt);
-  cursor:pointer;
-  white-space:nowrap
-}
-
-nav button.active,.btn.primary{
-  background:var(--green);
-  color:#04140d;
-  border-color:var(--green);
-  font-weight:800
-}
-
-main{
-  max-width:1120px;
-  margin:auto;
-  padding:22px 16px 50px
-}
-
-.tab{display:none}
-.tab.active{display:block}
-
-h1{
-  font-size:28px;
-  margin:8px 0
-}
-
-h2{
-  font-size:19px;
-  margin:0 0 10px
-}
-
-p,.muted{
-  color:var(--muted);
-  line-height:1.55
-}
-
-.grid{
-  display:grid;
-  grid-template-columns:repeat(auto-fit,minmax(230px,1fr));
-  gap:14px
-}
-
-.card{
-  background:var(--panel);
-  border:1px solid var(--line);
-  border-radius:15px;
-  padding:18px;
-  margin:14px 0
-}
-
-label{
-  display:block;
-  color:#c8d4e3;
-  font-size:13px;
-  margin:14px 0 7px
-}
-
-input,select{
-  width:100%;
-  background:#091522;
-  border:1px solid var(--line);
-  border-radius:9px;
-  padding:13px;
-  color:var(--txt);
-  font-size:15px
-}
-
-button:disabled{
-  opacity:.55;
-  cursor:not-allowed
-}
-
-.btn{margin-top:14px}
-.full{width:100%}
-
-.row{
-  display:grid;
-  grid-template-columns:1fr 1fr;
-  gap:12px
-}
-
-.notice{
-  padding:12px;
-  border-radius:10px;
-  background:#302716;
-  color:#ffe0a0;
-  font-size:13px;
-  line-height:1.5
-}
-
-.good{color:var(--green)}
-.bad{color:var(--red)}
-
-.output{
-  display:none;
-  margin-top:16px;
-  background:var(--panel2);
-  border:1px solid var(--line);
-  border-radius:12px;
-  padding:15px
-}
-
-.output.show{display:block}
-
-.metric{
-  display:flex;
-  justify-content:space-between;
-  gap:15px;
-  padding:10px 0;
-  border-bottom:1px solid var(--line)
-}
-
-.metric:last-child{border:0}
-
-.score{
-  font-size:24px;
-  font-weight:900
-}
-
-.small{
-  font-size:12px;
-  color:var(--muted);
-  line-height:1.6
-}
-
-.match{
-  display:flex;
-  justify-content:space-between;
-  align-items:center;
-  gap:12px;
-  padding:12px 0;
-  border-bottom:1px solid var(--line)
-}
-
-.match:last-child{border:0}
-
-.live{
-  color:var(--green);
-  font-weight:bold
-}
-
-.upload{
-  border:2px dashed #48617c;
-  border-radius:12px;
-  padding:24px;
-  text-align:center;
-  cursor:pointer
-}
-
-.upload input{display:none}
-
-#shotPreview{
-  display:none;
-  max-width:100%;
-  max-height:300px;
-  object-fit:contain;
-  margin-top:12px;
-  border-radius:9px
-}
-
-footer{
-  text-align:center;
-  padding:25px;
-  color:var(--muted);
-  font-size:12px
-}
-
-@media(max-width:600px){
-  .row{grid-template-columns:1fr}
-  h1{font-size:24px}
-}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Arial,sans-serif}
+header{padding:20px 16px;background:#0c1928;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;gap:12px;position:sticky;top:0;z-index:5}
+.logo{font-size:23px;font-weight:900;letter-spacing:1px}.logo span{color:var(--green)}
+.status{font-size:12px;color:var(--muted)}
+nav{display:flex;gap:7px;padding:12px;overflow-x:auto;background:#0b1725;border-bottom:1px solid var(--border)}
+nav button,.btn{border:0;border-radius:9px;padding:11px 14px;background:var(--panel2);color:var(--text);font-weight:700;cursor:pointer;white-space:nowrap}
+nav button.active,.btn.primary{background:var(--green);color:#04150e}
+main{max-width:1050px;margin:auto;padding:18px 14px 50px}
+.page{display:none}.page.active{display:block}
+h1{font-size:25px;margin:10px 0}h2{font-size:19px;margin:0 0 12px}
+p{color:var(--muted);line-height:1.55}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:13px}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:14px;padding:17px;margin:12px 0}
+.homecard{cursor:pointer;transition:.2s}.homecard:hover{border-color:var(--green)}
+label{display:block;color:var(--muted);font-size:13px;margin:12px 0 6px}
+input,select,textarea{width:100%;padding:12px;border-radius:9px;border:1px solid var(--border);background:#091522;color:var(--text);font-size:15px}
+input[type=file]{padding:10px}
+button:disabled{opacity:.5;cursor:not-allowed}
+.btn{margin-top:13px}.btn.gold{background:var(--gold);color:#211900}.btn.full{width:100%}
+.output{background:#091522;border:1px solid var(--border);border-radius:10px;padding:14px;margin-top:13px;line-height:1.6;overflow-wrap:anywhere}
+.notice{border-left:3px solid var(--gold);padding:10px 12px;background:#211e16;color:#e8d9ad;border-radius:5px;font-size:13px;line-height:1.5;margin:12px 0}
+.good{color:var(--green)}.bad{color:var(--red)}.muted{color:var(--muted)}
+.upload{border:1px dashed #50657b;padding:14px;border-radius:12px;background:#0b1927}
+.preview{max-width:100%;max-height:300px;display:none;margin-top:12px;border-radius:9px}
+.small{font-size:12px;color:var(--muted)}
+.resultrow{padding:9px 0;border-bottom:1px solid var(--border)}
+.resultrow:last-child{border:0}
+.tag{display:inline-block;background:#183c31;color:#7ff0bd;border-radius:20px;padding:4px 9px;font-size:12px}
+footer{text-align:center;color:var(--muted);font-size:12px;padding:25px}
+@media(max-width:600px){header{padding:15px 12px}.logo{font-size:19px}main{padding:12px}nav button{font-size:12px;padding:10px}}
 </style>
 </head>
-
 <body>
-
 <header>
-  <div class="brand">MATCH<span>IQ</span></div>
-  <div class="tag">FOOTBALL INTELLIGENCE</div>
+  <div class="logo">MATCH<span>IQ</span></div>
+  <div class="status" id="connectionStatus">Checking connection...</div>
 </header>
 
 <nav>
-  <button class="active" data-tab="home">Home</button>
-  <button data-tab="live">Live Scores</button>
-  <button data-tab="real">Real Football</button>
-  <button data-tab="virtual">Virtual Football</button>
-  <button data-tab="instant">Instant Virtuals</button>
+  <button class="active" data-page="home">Home</button>
+  <button data-page="real">Real Football</button>
+  <button data-page="virtual">Virtual Football</button>
+  <button data-page="instant">Instant Virtuals</button>
+  <button data-page="live">Live Scores</button>
 </nav>
 
 <main>
-
-<!-- HOME -->
-
-<section id="home" class="tab active">
-
-  <h1>Football Intelligence Centre</h1>
-
-  <p>
-    Match statistics, football analysis and
-    evidence-led market probabilities.
-  </p>
-
+<section class="page active" id="home">
+  <h1>Welcome to Match IQ</h1>
+  <p>Football data analysis and evidence-based match insights.</p>
   <div class="grid">
-
-    <div class="card">
-      <h2>Live Scores</h2>
-      <p>
-        Live scores will be connected in a later development stage.
-      </p>
-      <button class="btn primary full" data-go="live">
-        OPEN LIVE SCORES
-      </button>
-    </div>
-
-    <div class="card">
-      <h2>Real Football</h2>
-      <p>
-        Analyse football fixtures using PitchAPI match data
-        and statistical probability models.
-      </p>
-      <button class="btn primary full" data-go="real">
-        ANALYSE A MATCH
-      </button>
-    </div>
-
-    <div class="card">
-      <h2>Virtual Football</h2>
-      <p>
-        Review provider, event format, market rules and available odds.
-      </p>
-      <button class="btn primary full" data-go="virtual">
-        OPEN VIRTUAL ANALYSIS
-      </button>
-    </div>
-
-    <div class="card">
-      <h2>Instant Virtuals</h2>
-      <p>
-        Upload an event screenshot for review.
-      </p>
-      <button class="btn primary full" data-go="instant">
-        UPLOAD SCREENSHOT
-      </button>
-    </div>
-
+    <div class="card homecard" data-open="real"><h2>⚽ Real Football</h2><p>Analyse real football fixtures using available match statistics.</p></div>
+    <div class="card homecard" data-open="virtual"><h2>🎮 Virtual Football</h2><p>Review virtual fixtures, provider information and available odds.</p></div>
+    <div class="card homecard" data-open="instant"><h2>⚡ Instant Virtuals</h2><p>Upload a screenshot and extract visible match information.</p></div>
   </div>
-
-  <div class="notice">
-    Match IQ reports statistical estimates, not guaranteed outcomes.
-    Past results do not establish future results.
-  </div>
-
-</section>
-
-
-<!-- LIVE SCORES -->
-
-<section id="live" class="tab">
-
-  <h1>Live Scores</h1>
-
-  <p>
-    Live-score integration is temporarily paused while
-    the prediction engine is being developed.
-  </p>
-
   <div class="card">
-
-    <button id="refreshLive" class="btn primary">
-      CHECK LIVE SCORE STATUS
-    </button>
-
-    <div id="liveStatus" class="small">
-      Live scores are not currently enabled.
-    </div>
-
-    <div id="liveList"></div>
-
+    <h2>System connection</h2>
+    <div id="healthOutput" class="output">Checking the Match IQ API...</div>
   </div>
-
 </section>
 
-
-<!-- REAL FOOTBALL -->
-
-<section id="real" class="tab">
-
+<section class="page" id="real">
   <h1>Real Football Analysis</h1>
-
-  <p>
-    Enter the two teams and select their competition.
-    Match IQ will retrieve completed matches and calculate
-    statistical probabilities.
-  </p>
-
+  <p>Enter a fixture or upload a screenshot. Match IQ will extract visible text and help populate the analysis fields.</p>
   <div class="card">
-
-    <div class="row">
-
-      <div>
-        <label for="homeTeam">Home team</label>
-        <input
-          id="homeTeam"
-          placeholder="e.g. Arsenal"
-          autocomplete="off"
-        >
-      </div>
-
-      <div>
-        <label for="awayTeam">Away team</label>
-        <input
-          id="awayTeam"
-          placeholder="e.g. Chelsea"
-          autocomplete="off"
-        >
-      </div>
-
+    <h2>1. Upload fixture screenshot</h2>
+    <div class="upload">
+      <label for="realShot">Select screenshot</label>
+      <input type="file" id="realShot" accept="image/*">
+      <img class="preview" id="realPreview" alt="Real football screenshot preview">
+      <button class="btn gold full" id="realOcr">Read screenshot</button>
+      <div id="realOcrStatus" class="small"></div>
+      <div id="realOcrText" class="output" hidden></div>
     </div>
-
-    <label for="competition">
-      Competition / League
-    </label>
-
-    <input
-      id="competition"
-      list="leagueOptions"
-      placeholder="e.g. Premier League"
-      autocomplete="off"
-    >
-
-    <datalist id="leagueOptions"></datalist>
-
-    <label for="country">
-      Country
-    </label>
-
-    <input
-      id="country"
-      placeholder="e.g. England"
-      autocomplete="off"
-    >
-
-    <label for="season">
-      Season (optional)
-    </label>
-
-    <input
-      id="season"
-      placeholder="Leave blank for the provider's default season"
-      autocomplete="off"
-    >
-
-    <button id="loadLeagues" class="btn full">
-      LOAD AVAILABLE LEAGUES
-    </button>
-
+  </div>
+  <div class="card">
+    <h2>2. Confirm fixture details</h2>
+    <div class="grid">
+      <div><label for="homeTeam">Home team</label><input id="homeTeam" placeholder="e.g. Arsenal"></div>
+      <div><label for="awayTeam">Away team</label><input id="awayTeam" placeholder="e.g. Chelsea"></div>
+      <div><label for="competition">League / competition</label><input id="competition" list="leagueOptions" placeholder="e.g. Premier League"><datalist id="leagueOptions"></datalist></div>
+      <div><label for="country">Country</label><input id="country" placeholder="e.g. England"></div>
+      <div><label for="season">Season (optional)</label><input id="season" placeholder="e.g. 2026"></div>
+    </div>
+    <button class="btn" id="loadLeagues">Load available leagues</button>
+    <button class="btn primary full" id="runAnalysis">Analyse fixture</button>
     <div id="leagueStatus" class="small"></div>
-
-    <button
-      id="runAnalysis"
-      class="btn primary full"
-    >
-      START PREDICTION ANALYSIS
-    </button>
-
     <div id="analysisStatus" class="small"></div>
-
-    <div id="analysisOutput" class="output"></div>
-
+    <div id="analysisOutput" class="output">Your analysis will appear here.</div>
   </div>
-
-  <div class="notice">
-    Initial prediction model: recent completed matches and
-    independent Poisson probabilities. This model is not yet
-    calibrated or backtested. Predictions are estimates,
-    not guarantees.
-  </div>
-
 </section>
 
-
-<!-- VIRTUAL FOOTBALL -->
-
-<section id="virtual" class="tab">
-
-  <h1>Virtual Football Analysis</h1>
-
-  <p>
-    Virtual event analysis is separated from real-world
-    team-form modelling.
-  </p>
-
+<section class="page" id="virtual">
+  <h1>Virtual Football</h1>
+  <p>Review virtual football screenshots and available odds. Select the provider shown on your source.</p>
+  <div class="notice">Provider selection identifies the source you are viewing. It does not mean Match IQ has a live connection to that bookmaker. Live odds require an authorised data feed.</div>
   <div class="card">
-
-    <label for="vProvider">Provider</label>
-
+    <h2>1. Upload virtual fixture screenshot</h2>
+    <div class="upload">
+      <label for="virtualShot">Select screenshot</label>
+      <input type="file" id="virtualShot" accept="image/*">
+      <img class="preview" id="virtualPreview" alt="Virtual football screenshot preview">
+      <button class="btn gold full" id="virtualOcr">Read screenshot</button>
+      <div id="virtualOcrStatus" class="small"></div>
+      <div id="virtualOcrText" class="output" hidden></div>
+    </div>
+  </div>
+  <div class="card">
+    <h2>2. Fixture and source details</h2>
+    <label for="vProvider">Bookmaker / data provider</label>
     <select id="vProvider">
-      <option value="">Choose provider</option>
+      <option>SportyBet</option>
+      <option>Betika</option>
+      <option>Football.com</option>
       <option>Sportradar</option>
       <option>Inspired</option>
       <option>Kiron</option>
       <option>Other / unknown</option>
     </select>
-
-    <div class="row">
-
-      <div>
-        <label for="vHome">Home / participant A</label>
-        <input id="vHome" placeholder="Participant A">
-      </div>
-
-      <div>
-        <label for="vAway">Away / participant B</label>
-        <input id="vAway" placeholder="Participant B">
-      </div>
-
+    <div class="grid">
+      <div><label for="vHome">Home participant</label><input id="vHome" placeholder="Extracted or enter name"></div>
+      <div><label for="vAway">Away participant</label><input id="vAway" placeholder="Extracted or enter name"></div>
+      <div><label for="vOddsHome">Home odds (optional)</label><input id="vOddsHome" type="number" min="1.01" step="0.01" placeholder="e.g. 2.10"></div>
+      <div><label for="vOddsDraw">Draw odds (optional)</label><input id="vOddsDraw" type="number" min="1.01" step="0.01" placeholder="e.g. 3.20"></div>
+      <div><label for="vOddsAway">Away odds (optional)</label><input id="vOddsAway" type="number" min="1.01" step="0.01" placeholder="e.g. 3.40"></div>
     </div>
-
-    <label for="vMarket">Market</label>
-
-    <select id="vMarket">
-      <option>Match result</option>
-      <option>Over/Under goals</option>
-      <option>Both teams to score</option>
-      <option>Double chance</option>
-      <option>Correct score</option>
-      <option>Asian handicap</option>
-    </select>
-
-    <label for="vOdds">Decimal odds (optional)</label>
-
-    <input
-      id="vOdds"
-      type="number"
-      min="1.01"
-      step="0.01"
-      placeholder="e.g. 1.45"
-    >
-
-    <button
-      id="virtualCheck"
-      class="btn primary full"
-    >
-      REVIEW VIRTUAL EVENT
-    </button>
-
-    <div id="virtualOutput" class="output"></div>
-
+    <button class="btn primary full" id="virtualCheck">Review available evidence</button>
+    <div id="virtualOutput" class="output">Your review will appear here.</div>
   </div>
-
-  <div class="notice">
-    Without an authorised provider feed, event rules and
-    suitable historical data, Match IQ cannot reliably
-    predict an RNG-generated outcome from team names
-    or previous scores.
-  </div>
-
 </section>
 
-
-<!-- INSTANT VIRTUALS -->
-
-<section id="instant" class="tab">
-
+<section class="page" id="instant">
   <h1>Instant Virtuals</h1>
-
-  <p>
-    Upload the event screenshot and enter any readable fixture details.
-  </p>
-
+  <p>Upload a screenshot from an instant virtual game to extract the visible information.</p>
+  <div class="notice">Instant and RNG-based outcomes are designed to be unpredictable. Historical results or team names cannot reliably reveal the next outcome. Match IQ will not invent a winning prediction.</div>
   <div class="card">
-
-    <label class="upload">
-      ＋ SELECT SCREENSHOT
-
-      <input
-        id="screenshot"
-        type="file"
-        accept="image/*"
-      >
-    </label>
-
-    <img id="shotPreview" alt="Screenshot preview">
-
-    <div class="row">
-
-      <div>
-        <label for="iHome">Participant A</label>
-        <input
-          id="iHome"
-          placeholder="Name from screenshot"
-        >
-      </div>
-
-      <div>
-        <label for="iAway">Participant B</label>
-        <input
-          id="iAway"
-          placeholder="Name from screenshot"
-        >
-      </div>
-
+    <h2>1. Upload screenshot</h2>
+    <div class="upload">
+      <label for="instantShot">Select screenshot</label>
+      <input type="file" id="instantShot" accept="image/*">
+      <img class="preview" id="instantPreview" alt="Instant virtual screenshot preview">
+      <button class="btn gold full" id="instantOcr">Read screenshot</button>
+      <div id="instantOcrStatus" class="small"></div>
+      <div id="instantOcrText" class="output" hidden></div>
     </div>
-
-    <label for="iProvider">
-      Provider / game title
-    </label>
-
-    <input
-      id="iProvider"
-      placeholder="Provider or virtual game name"
-    >
-
-    <label for="iMarket">
-      Market / odds shown (optional)
-    </label>
-
-    <input
-      id="iMarket"
-      placeholder="e.g. Home win @ 1.80"
-    >
-
-    <button
-      id="instantReview"
-      class="btn primary full"
-    >
-      REVIEW SUBMISSION
-    </button>
-
-    <div id="instantOutput" class="output"></div>
-
   </div>
-
-  <div class="notice">
-    This version previews the image and records entered
-    details locally in the page. OCR and AI image recognition
-    are not connected yet.
+  <div class="card">
+    <h2>2. Review extracted information</h2>
+    <label for="iProvider">Provider / bookmaker</label>
+    <select id="iProvider">
+      <option>SportyBet</option><option>Betika</option><option>Football.com</option>
+      <option>Inspired</option><option>Kiron</option><option>Other / unknown</option>
+    </select>
+    <label for="iDetails">Fixture or extracted details</label>
+    <textarea id="iDetails" rows="4" placeholder="Screenshot text will appear here. You can edit it."></textarea>
+    <button class="btn primary full" id="instantReview">Review screenshot information</button>
+    <div id="instantOutput" class="output">Your extracted information will appear here.</div>
   </div>
-
 </section>
 
+<section class="page" id="live">
+  <h1>Live Scores</h1>
+  <div class="notice">Live scores are not enabled in this version. This section will be activated after a supported live-score data source is connected.</div>
+</section>
 </main>
 
-<footer>
-  Match IQ · Probability estimates are not guarantees.
-  Bet responsibly and only where legal.
-</footer>
-
+<footer>Match IQ · Data-based analysis, not guaranteed outcomes.</footer>
 
 <script>
-
-/* YOUR ACTUAL DEPLOYED CLOUDFLARE WORKER URL */
-const API_BASE =
-  "https://match-iq.samasumadu33.workers.dev";
+const API_BASE = "https://match-iq.samasumadu33.workers.dev";
 
 const $ = id => document.getElementById(id);
+const escapeHTML = value => String(value ?? "").replace(/[&<>"']/g, c => ({
+  "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+}[c]));
 
+function showPage(page) {
+  document.querySelectorAll(".page").forEach(p => p.classList.toggle("active", p.id === page));
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("active", b.dataset.page === page));
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+document.querySelectorAll("nav button").forEach(b => b.addEventListener("click", () => showPage(b.dataset.page)));
+document.querySelectorAll("[data-open]").forEach(c => c.addEventListener("click", () => showPage(c.dataset.open)));
 
-/* NAVIGATION */
-
-function showTab(id) {
-
-  document.querySelectorAll(".tab").forEach(section => {
-    section.classList.toggle("active", section.id === id);
-  });
-
-  document.querySelectorAll("nav button").forEach(button => {
-    button.classList.toggle(
-      "active",
-      button.dataset.tab === id
-    );
-  });
-
-  window.scrollTo(0, 0);
+async function api(path, options = {}) {
+  const response = await fetch(API_BASE + path, options);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+  return data;
 }
 
-document.querySelectorAll("nav button").forEach(button => {
-  button.addEventListener("click", () => {
-    showTab(button.dataset.tab);
-  });
-});
-
-document.querySelectorAll("[data-go]").forEach(button => {
-  button.addEventListener("click", () => {
-    showTab(button.dataset.go);
-  });
-});
-
-
-/* HTML SAFETY */
-
-function safe(value) {
-
-  return String(value ?? "").replace(/[&<>"']/g, character => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#39;"
-  }[character]));
-}
-
-
-/* API CONNECTION */
-
-async function api(path) {
-
-  const response = await fetch(API_BASE + path);
-
-  let result;
-
+async function checkHealth() {
   try {
-    result = await response.json();
-  } catch {
-    throw new Error("The server returned an invalid response.");
-  }
-
-  if (!response.ok) {
-    throw new Error(
-      result.error || "API request failed."
-    );
-  }
-
-  return result;
-}
-
-
-/* CHECK API CONNECTION */
-
-async function checkAPI() {
-
-  try {
-
-    const result = await api("/api/health");
-
-    if (!result.ok) {
-      throw new Error("Match IQ API is not ready.");
-    }
-
-    return result;
-
+    const data = await api("/api/health");
+    $("connectionStatus").textContent = "API connected";
+    $("connectionStatus").className = "status good";
+    $("healthOutput").innerHTML =
+      `<span class="good">Connected</span><br>Service: ${escapeHTML(data.service || "Match IQ API")}<br>` +
+      `PitchAPI: ${escapeHTML(data.pitchApi || "Status unknown")}<br>` +
+      `Prediction engine: ${escapeHTML(data.predictionEngine || "Unavailable")}`;
   } catch (error) {
-    throw new Error(
-      "Cannot connect to Match IQ server: " + error.message
-    );
+    $("connectionStatus").textContent = "API unavailable";
+    $("connectionStatus").className = "status bad";
+    $("healthOutput").textContent = error.message;
   }
 }
+checkHealth();
 
-
-/* LOAD AVAILABLE LEAGUES */
-
-$("loadLeagues").onclick = async () => {
-
-  const button = $("loadLeagues");
-  const status = $("leagueStatus");
-  const datalist = $("leagueOptions");
-
-  button.disabled = true;
-  status.textContent = "Loading available competitions...";
-  datalist.innerHTML = "";
-
+async function runOcr(fileInputId, previewId, statusId, textId, callback) {
+  const file = $(fileInputId).files[0];
+  if (!file) { $(statusId).textContent = "Choose an image first."; return; }
+  if (!file.type.startsWith("image/")) { $(statusId).textContent = "Please select an image file."; return; }
+  const preview = $(previewId);
+  preview.src = URL.createObjectURL(file);
+  preview.style.display = "block";
+  if (!window.Tesseract) { $(statusId).textContent = "OCR library did not load. Check your internet connection."; return; }
+  $(statusId).textContent = "Reading screenshot. Please wait...";
+  $(textId).hidden = false;
+  $(textId).textContent = "Processing image...";
   try {
-
-    const result = await api("/api/leagues");
-
-    const leagues = result.leagues || [];
-
-    leagues.forEach(league => {
-
-      const option = document.createElement("option");
-
-      option.value = league.name;
-
-      datalist.appendChild(option);
-
+    const result = await Tesseract.recognize(file, "eng", {
+      logger: m => {
+        if (m.status === "recognizing text") {
+          $(statusId).textContent = `Reading screenshot: ${Math.round((m.progress || 0) * 100)}%`;
+        }
+      }
     });
-
-    status.textContent =
-      leagues.length +
-      " competitions loaded. Select or type a league and enter its country.";
-
+    const text = (result.data.text || "").trim();
+    $(textId).textContent = text || "No readable text was found. Try a clearer screenshot.";
+    $(statusId).textContent = text ? "Screenshot text extracted. Check the details before analysis." : "No text detected.";
+    callback(text);
   } catch (error) {
-
-    status.textContent = error.message;
-
-  } finally {
-
-    button.disabled = false;
-
+    $(statusId).textContent = "Could not read screenshot: " + error.message;
   }
-};
+}
 
+function guessTeams(text, homeId, awayId) {
+  // Conservative extraction: only use lines that look like two names separated by vs/v.
+  const lines = text.split(/\n+/).map(s => s.trim()).filter(Boolean);
+  for (const line of lines) {
+    const match = line.match(/^(.{2,35}?)\s+(?:vs?\.?|versus)\s+(.{2,35})$/i);
+    if (match) {
+      $(homeId).value = match[1].trim();
+      $(awayId).value = match[2].trim();
+      return true;
+    }
+  }
+  return false;
+}
 
-/* REAL FOOTBALL PREDICTION */
+$("realOcr").addEventListener("click", () => runOcr("realShot","realPreview","realOcrStatus","realOcrText", text => {
+  guessTeams(text,"homeTeam","awayTeam");
+  const lines = text.split(/\n+/).map(x=>x.trim()).filter(Boolean);
+  const leagueLine = lines.find(x => /premier league|la liga|serie a|bundesliga|ligue 1|champions league| europa league/i.test(x));
+  if (leagueLine && !$("competition").value) $("competition").value = leagueLine;
+}));
 
-$("runAnalysis").onclick = async () => {
+$("virtualOcr").addEventListener("click", () => runOcr("virtualShot","virtualPreview","virtualOcrStatus","virtualOcrText", text => {
+  const lines = text.split(/\n+/).map(x=>x.trim()).filter(Boolean);
+  for (const line of lines) {
+    const match = line.match(/^(.{2,35}?)\s+(?:vs?\.?|versus)\s+(.{2,35})$/i);
+    if (match) { $("vHome").value=match[1].trim(); $("vAway").value=match[2].trim(); break; }
+  }
+}));
 
+$("instantOcr").addEventListener("click", () => runOcr("instantShot","instantPreview","instantOcrStatus","instantOcrText", text => {
+  $("iDetails").value = text;
+}));
+
+$("loadLeagues").addEventListener("click", async () => {
+  $("leagueStatus").textContent = "Loading leagues...";
+  try {
+    const data = await api("/api/leagues");
+    const leagues = data.leagues || [];
+    $("leagueOptions").innerHTML = leagues.map(l => `<option value="${escapeHTML(l.name || l.league?.name || "")}">`).join("");
+    $("leagueStatus").textContent = `Loaded ${leagues.length} available leagues.`;
+  } catch (error) {
+    $("leagueStatus").textContent = error.message;
+  }
+});
+
+$("runAnalysis").addEventListener("click", async () => {
   const home = $("homeTeam").value.trim();
   const away = $("awayTeam").value.trim();
   const league = $("competition").value.trim();
   const country = $("country").value.trim();
   const season = $("season").value.trim();
-
-  const output = $("analysisOutput");
-  const status = $("analysisStatus");
-  const button = $("runAnalysis");
-
-  output.classList.remove("show");
-  output.innerHTML = "";
-
-  if (!home || !away) {
-    status.textContent = "Enter both team names.";
+  if (!home || !away || !league) {
+    $("analysisOutput").textContent = "Enter the home team, away team and league. Country may also be required to identify the correct competition.";
     return;
   }
-
-  if (!league) {
-    status.textContent = "Enter the competition or league name.";
-    return;
-  }
-
-  if (!country) {
-    status.textContent = "Enter the country of the competition.";
-    return;
-  }
-
-  if (home.toLowerCase() === away.toLowerCase()) {
-    status.textContent = "Choose two different teams.";
-    return;
-  }
-
-  button.disabled = true;
-
-  status.textContent =
-    "Connecting to PitchAPI and retrieving completed match data...";
-
+  $("analysisStatus").textContent = "Analysing match data...";
+  $("analysisOutput").textContent = "Please wait...";
   try {
-
-    const params = new URLSearchParams({
-      home: home,
-      away: away,
-      league: league,
-      country: country
-    });
-
-    if (season) {
-      params.set("season", season);
-    }
-
-    const result = await api(
-      "/api/analyze?" + params.toString()
-    );
-
-    const probabilities = result.probabilities || {};
-    const expectedGoals = result.expectedGoals || {};
-    const sample = result.sample || {};
-
-    output.innerHTML = `
-
-      <h2>
-        ${safe(result.fixture?.home)}
-        vs
-        ${safe(result.fixture?.away)}
-      </h2>
-
-      <p class="small">
-        Competition:
-        ${safe(result.fixture?.league)}
-        ·
-        ${safe(result.fixture?.country || country)}
-      </p>
-
-      <div class="metric">
-        <span>Home expected goals</span>
-        <b>${safe(expectedGoals.home)}</b>
-      </div>
-
-      <div class="metric">
-        <span>Away expected goals</span>
-        <b>${safe(expectedGoals.away)}</b>
-      </div>
-
-      <div class="metric">
-        <span>Home recent matches used</span>
-        <b>${safe(sample.home)}</b>
-      </div>
-
-      <div class="metric">
-        <span>Away recent matches used</span>
-        <b>${safe(sample.away)}</b>
-      </div>
-
-      <h2 style="margin-top:20px">
-        Match Result Probabilities
-      </h2>
-
-      <div class="metric">
-        <span>Home win</span>
-        <b>${safe(probabilities.homeWin)}%</b>
-      </div>
-
-      <div class="metric">
-        <span>Draw</span>
-        <b>${safe(probabilities.draw)}%</b>
-      </div>
-
-      <div class="metric">
-        <span>Away win</span>
-        <b>${safe(probabilities.awayWin)}%</b>
-      </div>
-
-      <h2 style="margin-top:20px">
-        Goals Markets
-      </h2>
-
-      <div class="metric">
-        <span>Over 1.5 goals</span>
-        <b>${safe(probabilities.over15)}%</b>
-      </div>
-
-      <div class="metric">
-        <span>Over 2.5 goals</span>
-        <b>${safe(probabilities.over25)}%</b>
-      </div>
-
-      <div class="metric">
-        <span>Under 2.5 goals</span>
-        <b>${safe(probabilities.under25)}%</b>
-      </div>
-
-      <div class="metric">
-        <span>Over 3.5 goals</span>
-        <b>${safe(probabilities.over35)}%</b>
-      </div>
-
-      <div class="metric">
-        <span>Both teams to score</span>
-        <b>${safe(probabilities.btts)}%</b>
-      </div>
-
-      <p class="small">
-        Model: ${safe(result.model)}
-      </p>
-
-      <p class="small">
-        Data provider: ${safe(result.dataProvider || "PitchAPI")}
-      </p>
-
-      <p class="notice">
-        ${safe(result.disclaimer)}
-      </p>
-
-    `;
-
-    output.classList.add("show");
-
-    status.textContent =
-      "Prediction analysis completed successfully.";
-
+    const params = new URLSearchParams({home,away,league,country});
+    if (season) params.set("season",season);
+    const data = await api("/api/analyze?" + params.toString());
+    const p = data.predictions || {};
+    const rows = Object.entries(p).map(([key,value]) =>
+      `<div class="resultrow"><strong>${escapeHTML(key.replace(/([A-Z])/g," $1"))}</strong>: ${escapeHTML(value)}%</div>`
+    ).join("");
+    $("analysisOutput").innerHTML =
+      `<span class="tag">Statistical estimate</span><p>${escapeHTML(data.message || "Analysis completed.")}</p>` +
+      `<div class="resultrow">Fixture: <strong>${escapeHTML(home)} vs ${escapeHTML(away)}</strong></div>` +
+      `<div class="resultrow">Competition: ${escapeHTML(data.league || league)}</div>` +
+      rows +
+      `<p class="small">Data source: ${escapeHTML(data.dataProvider || "Unknown")}. ${escapeHTML(data.disclaimer || "")}</p>`;
+    $("analysisStatus").textContent = "Analysis completed.";
   } catch (error) {
-
-    status.textContent = error.message;
-
-  } finally {
-
-    button.disabled = false;
-
+    $("analysisStatus").textContent = "Analysis could not be completed.";
+    $("analysisOutput").textContent = error.message;
   }
-
-};
-
-
-/* LIVE SCORES - TEMPORARILY PAUSED */
-
-$("refreshLive").onclick = () => {
-
-  $("liveStatus").textContent =
-    "Live-score integration is temporarily disabled. We are currently developing the prediction engine.";
-
-  $("liveList").innerHTML = "";
-
-};
-
-
-/* VIRTUAL FOOTBALL REVIEW */
-
-$("virtualCheck").onclick = () => {
-
-  const provider = $("vProvider").value;
-  const home = $("vHome").value.trim();
-  const away = $("vAway").value.trim();
-  const odds = Number($("vOdds").value);
-
-  const output = $("virtualOutput");
-
-  if (!provider || !home || !away) {
-
-    output.innerHTML =
-      "<p>Please select a provider and enter both participants.</p>";
-
-    output.classList.add("show");
-
-    return;
-  }
-
-  let html = `
-    <h2>${safe(home)} vs ${safe(away)}</h2>
-    <p>
-      Provider: ${safe(provider)}
-      · Market: ${safe($("vMarket").value)}
-    </p>
-  `;
-
-  if (odds > 1) {
-
-    html += `
-      <div class="metric">
-        <span>Raw implied probability before margin</span>
-        <b>${(100 / odds).toFixed(2)}%</b>
-      </div>
-    `;
-
-  }
-
-  html += `
-    <p class="notice">
-      No outcome prediction generated. A valid provider feed,
-      ruleset and suitable evidence are required.
-      Previous RNG results do not make the next result predictable.
-    </p>
-  `;
-
-  output.innerHTML = html;
-  output.classList.add("show");
-
-};
-
-
-/* SCREENSHOT PREVIEW */
-
-$("screenshot").onchange = event => {
-
-  const file = event.target.files?.[0];
-
-  if (!file) return;
-
-  if (!file.type.startsWith("image/")) {
-
-    alert("Choose an image file.");
-
-    return;
-
-  }
-
-  const reader = new FileReader();
-
-  reader.onload = () => {
-
-    $("shotPreview").src = reader.result;
-    $("shotPreview").style.display = "block";
-
-  };
-
-  reader.readAsDataURL(file);
-
-};
-
-
-/* INSTANT VIRTUAL REVIEW */
-
-$("instantReview").onclick = () => {
-
-  const home = $("iHome").value.trim();
-  const away = $("iAway").value.trim();
-
-  const output = $("instantOutput");
-
-  if (
-    !home &&
-    !away &&
-    !$("screenshot").files.length
-  ) {
-
-    output.textContent =
-      "Upload a screenshot or enter the fixture.";
-
-    output.classList.add("show");
-
-    return;
-
-  }
-
-  output.innerHTML = `
-
-    <h2>Submission received in this browser</h2>
-
-    <p>
-      Fixture:
-      ${safe(home || "Not identified")}
-      vs
-      ${safe(away || "Not identified")}
-    </p>
-
-    <p>
-      Provider:
-      ${safe($("iProvider").value || "Not supplied")}
-    </p>
-
-    <p>
-      Market details:
-      ${safe($("iMarket").value || "Not supplied")}
-    </p>
-
-    <p>
-      Screenshot:
-      ${$("screenshot").files.length
-        ? "Available"
-        : "Not supplied"}
-    </p>
-
-    <p class="notice">
-      AI screenshot recognition is not connected yet.
-      No prediction has been calculated.
-    </p>
-
-  `;
-
-  output.classList.add("show");
-
-};
-
-
-/* INITIAL CONNECTION CHECK */
-
-window.addEventListener("load", async () => {
-
-  try {
-
-    const health = await checkAPI();
-
-    console.log("Match IQ connected:", health);
-
-  } catch (error) {
-
-    console.error(error.message);
-
-  }
-
 });
 
-</script>
+$("virtualCheck").addEventListener("click", async () => {
+  const payload = {
+    provider: $("vProvider").value,
+    home: $("vHome").value.trim(),
+    away: $("vAway").value.trim(),
+    odds: {
+      home: $("vOddsHome").value,
+      draw: $("vOddsDraw").value,
+      away: $("vOddsAway").value
+    }
+  };
+  if (!payload.home || !payload.away) {
+    $("virtualOutput").textContent = "Enter or extract both participants before reviewing.";
+    return;
+  }
+  $("virtualOutput").textContent = "Reviewing available odds...";
+  try {
+    const data = await api("/api/virtual/review", {
+      method:"POST",
+      headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(payload)
+    });
+    $("virtualOutput").innerHTML =
+      `<div class="resultrow"><strong>${escapeHTML(data.fixture)}</strong></div>` +
+      `<div class="resultrow">Source selected: ${escapeHTML(data.provider)}</div>` +
+      (data.impliedProbabilities ? Object.entries(data.impliedProbabilities).map(([k,v]) =>
+        `<div class="resultrow">${escapeHTML(k)} implied probability: <strong>${escapeHTML(v)}%</strong></div>`
+      ).join("") : "") +
+      `<p>${escapeHTML(data.message)}</p><p class="small">${escapeHTML(data.disclaimer)}</p>`;
+  } catch (error) { $("virtualOutput").textContent = error.message; }
+});
 
+$("instantReview").addEventListener("click", () => {
+  const text = $("iDetails").value.trim();
+  if (!text) { $("instantOutput").textContent = "Upload a screenshot or enter the visible information first."; return; }
+  $("instantOutput").innerHTML =
+    `<div class="resultrow">Provider: <strong>${escapeHTML($("iProvider").value)}</strong></div>` +
+    `<p>Screenshot information extracted. Please check the text against the original image.</p>` +
+    `<pre style="white-space:pre-wrap;overflow-wrap:anywhere">${escapeHTML(text)}</pre>` +
+    `<div class="notice">No reliable next-outcome prediction is available for an RNG-based instant game. This review does not claim to predict the next result.</div>`;
+});
+</script>
 </body>
 </html>
