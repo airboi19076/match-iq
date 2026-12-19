@@ -1,137 +1,97 @@
 
 const PITCH_API = "https://api.pitchapi.dev/v1";
 
-function cors(origin) {
-  return {
-    "Access-Control-Allow-Origin": origin || "*",
-    "Access-Control-Allow-Methods": "GET, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
-    "Vary": "Origin"
-  };
-}
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type"
+};
 
-function json(data, status = 200, origin = "*") {
+function json(data, status = 200) {
   return new Response(JSON.stringify(data), {
     status,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      ...cors(origin)
-    }
+    headers: { ...corsHeaders, "Content-Type": "application/json" }
   });
 }
 
 async function pitch(path, env) {
   if (!env.PITCHAPI_KEY) {
-    throw new Error("Missing PITCHAPI_KEY Worker secret.");
+    throw new Error("PitchAPI key is not configured in Cloudflare secrets.");
   }
 
-  const response = await fetch(PITCH_API + path, {
-    headers: {
-      "X-API-KEY": env.PITCHAPI_KEY,
-      "Accept": "application/json"
-    }
+  const response = await fetch(`${PITCH_API}${path}`, {
+    headers: { "X-API-KEY": env.PITCHAPI_KEY }
   });
 
-  let body;
+  const data = await response.json().catch(() => ({}));
 
-  try {
-    body = await response.json();
-  } catch {
-    throw new Error("PitchAPI returned an invalid JSON response.");
+  if (!response.ok) {
+    throw new Error(data.message || data.error || `PitchAPI returned ${response.status}`);
   }
 
-  if (!response.ok || body.error) {
-    const message =
-      body.error?.message ||
-      body.error?.code ||
-      JSON.stringify(body.error || body).slice(0, 400);
-
-    throw new Error("PitchAPI error: " + message);
-  }
-
-  return body.data;
+  return data;
 }
 
-function normalize(value) {
-  return String(value || "")
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]/g, "");
-}
-
-function getArray(data, keys) {
+function getArray(data) {
   if (Array.isArray(data)) return data;
-
-  for (const key of keys) {
-    if (Array.isArray(data?.[key])) {
-      return data[key];
-    }
-  }
-
+  if (Array.isArray(data?.response)) return data.response;
+  if (Array.isArray(data?.data)) return data.data;
+  if (Array.isArray(data?.matches)) return data.matches;
+  if (Array.isArray(data?.leagues)) return data.leagues;
   return [];
 }
 
-function getTeam(match, side) {
-  return match?.[side + "_team"] ||
-    match?.teams?.[side] ||
-    match?.[side] ||
-    null;
+function getLeagueName(item) {
+  return item?.name || item?.league?.name || item?.competition?.name || "";
 }
 
-function getTeamName(match, side) {
-  const team = getTeam(match, side);
+function getCountry(item) {
+  return item?.country?.name || item?.country || "";
+}
 
+function getTeamName(team) {
   if (typeof team === "string") return team;
+  return team?.name || team?.team?.name || "";
+}
 
-  return team?.name || team?.team_name || "";
+function getTeam(match, side) {
+  return getTeamName(
+    match?.teams?.[side] ||
+    match?.[side] ||
+    match?.[side + "Team"] ||
+    match?.participants?.[side === "home" ? 0 : 1]
+  );
 }
 
 function isFinished(match) {
   const status = String(
+    match?.fixture?.status?.short ||
     match?.status?.short ||
-    match?.status?.type ||
     match?.status ||
     ""
-  ).toLowerCase();
+  ).toUpperCase();
 
-  return [
-    "finished",
-    "played",
-    "ft",
-    "aet",
-    "pen",
-    "after_extra_time",
-    "after_penalties"
-  ].includes(status);
+  return ["FT", "AET", "PEN", "FINISHED", "COMPLETED"].includes(status);
 }
 
 function getGoals(match, side) {
-  const value = side === "home"
-    ? match?.score_home ?? match?.goals?.home
-    : match?.score_away ?? match?.goals?.away;
+  const value = match?.goals?.[side] ??
+    match?.score?.fullTime?.[side] ??
+    match?.score?.[side] ??
+    match?.[side + "Score"];
 
-  return value === null || value === undefined
-    ? NaN
-    : Number(value);
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
 }
 
 function average(values) {
-  const valid = values.filter(Number.isFinite);
-
-  return valid.length
-    ? valid.reduce((a, b) => a + b, 0) / valid.length
-    : 0;
+  return values.length ? values.reduce((a,b) => a+b,0) / values.length : 0;
 }
 
-function poisson(k, lambda) {
-  let probability = Math.exp(-lambda);
-
-  for (let i = 1; i <= k; i++) {
-    probability *= lambda / i;
-  }
-
-  return probability;
+function poisson(lambda, goals) {
+  let factorial = 1;
+  for (let i = 2; i <= goals; i++) factorial *= i;
+  return Math.exp(-lambda) * Math.pow(lambda, goals) / factorial;
 }
 
 function roundPct(value) {
@@ -139,339 +99,266 @@ function roundPct(value) {
 }
 
 function scoreModel(homeLambda, awayLambda) {
-  let homeWin = 0;
-  let draw = 0;
-  let awayWin = 0;
-  let over15 = 0;
-  let over25 = 0;
-  let over35 = 0;
-  let under25 = 0;
-  let btts = 0;
+  let home = 0, draw = 0, away = 0, over25 = 0, btts = 0;
 
-  for (let home = 0; home <= 10; home++) {
-    for (let away = 0; away <= 10; away++) {
-      const probability =
-        poisson(home, homeLambda) *
-        poisson(away, awayLambda);
+  for (let h = 0; h <= 8; h++) {
+    for (let a = 0; a <= 8; a++) {
+      const probability = poisson(homeLambda,h) * poisson(awayLambda,a);
 
-      if (home > away) homeWin += probability;
-      else if (home === away) draw += probability;
-      else awayWin += probability;
+      if (h > a) home += probability;
+      else if (h === a) draw += probability;
+      else away += probability;
 
-      if (home + away >= 2) over15 += probability;
-      if (home + away >= 3) over25 += probability;
-      if (home + away >= 4) over35 += probability;
-      if (home + away < 3) under25 += probability;
-
-      if (home > 0 && away > 0) btts += probability;
+      if (h + a > 2) over25 += probability;
+      if (h > 0 && a > 0) btts += probability;
     }
   }
 
   return {
-    homeWin: roundPct(homeWin),
+    homeWin: roundPct(home),
     draw: roundPct(draw),
-    awayWin: roundPct(awayWin),
-    over15: roundPct(over15),
+    awayWin: roundPct(away),
     over25: roundPct(over25),
-    over35: roundPct(over35),
-    under25: roundPct(under25),
-    btts: roundPct(btts)
+    under25: roundPct(1 - over25),
+    bothTeamsToScore: roundPct(btts),
+    homeExpectedGoals: Math.round(homeLambda * 100) / 100,
+    awayExpectedGoals: Math.round(awayLambda * 100) / 100
   };
-}
-
-async function getLeagues(env) {
-  const data = await pitch("/leagues", env);
-  return getArray(data, ["leagues"]);
 }
 
 async function findLeague(name, country, env) {
-  const leagues = await getLeagues(env);
-  const wanted = normalize(name);
-  const wantedCountry = normalize(country);
+  const data = await pitch("/leagues", env);
+  const leagues = getArray(data);
+  const wanted = name.toLowerCase();
+  const wantedCountry = country.toLowerCase();
 
-  let matches = leagues.filter(league =>
-    normalize(league.name) === wanted
+  let matches = leagues.filter(item =>
+    getLeagueName(item).toLowerCase() === wanted
   );
 
   if (wantedCountry) {
-    matches = matches.filter(league =>
-      normalize(league.country) === wantedCountry
+    matches = matches.filter(item =>
+      getCountry(item).toLowerCase() === wantedCountry
     );
   }
 
-  if (!matches.length) {
-    throw new Error(
-      "League not found. Check the league name and available competitions using /api/leagues."
-    );
-  }
-
-  if (matches.length > 1) {
-    throw new Error(
-      "More than one league has that name. Add the country parameter to identify the correct competition."
-    );
-  }
-
-  return matches[0];
+  return matches[0] || null;
 }
 
 async function getLeagueMatches(league, season, env) {
-  let path =
-    "/leagues/" + encodeURIComponent(league.id) + "/matches";
+  const id = league?.id || league?.league?.id;
+  if (!id) throw new Error("The selected league did not include a usable league ID.");
 
-  const params = new URLSearchParams();
-  params.set("status", "played");
-
-  if (season) {
-    params.set("season", season);
-  }
-
-  path += "?" + params.toString();
+  let path = `/leagues/${encodeURIComponent(id)}/matches?status=played`;
+  if (season) path += `&season=${encodeURIComponent(season)}`;
 
   const data = await pitch(path, env);
-  return getArray(data, ["matches"]);
+  return getArray(data);
 }
 
 function teamRates(matches, teamName) {
-  const wanted = normalize(teamName);
+  const name = teamName.toLowerCase();
+  const relevant = matches.filter(match => {
+    const home = getTeam(match,"home").toLowerCase();
+    const away = getTeam(match,"away").toLowerCase();
+    return home === name || away === name;
+  }).filter(match => isFinished(match));
 
-  const appearances = matches.filter(match => {
-    const home = normalize(getTeamName(match, "home"));
-    const away = normalize(getTeamName(match, "away"));
+  const recent = relevant.slice(-10);
+  const scored = [], conceded = [];
 
-    return home === wanted || away === wanted;
-  });
+  for (const match of recent) {
+    const home = getTeam(match,"home").toLowerCase();
+    const isHome = home === name;
+    const own = getGoals(match,isHome ? "home" : "away");
+    const opponent = getGoals(match,isHome ? "away" : "home");
 
-  const completed = appearances
-    .filter(match => {
-      const homeGoals = getGoals(match, "home");
-      const awayGoals = getGoals(match, "away");
-
-      return isFinished(match) &&
-        Number.isFinite(homeGoals) &&
-        Number.isFinite(awayGoals);
-    })
-    .sort((a, b) => {
-      const dateA = Date.parse(
-        a.time_utc || a.date || a.kickoff || ""
-      ) || 0;
-
-      const dateB = Date.parse(
-        b.time_utc || b.date || b.kickoff || ""
-      ) || 0;
-
-      return dateB - dateA;
-    })
-    .slice(0, 10);
-
-  const scored = [];
-  const conceded = [];
-
-  for (const match of completed) {
-    const isHome =
-      normalize(getTeamName(match, "home")) === wanted;
-
-    const goalsFor = getGoals(match, isHome ? "home" : "away");
-    const goalsAgainst = getGoals(match, isHome ? "away" : "home");
-
-    scored.push(goalsFor);
-    conceded.push(goalsAgainst);
+    if (own !== null && opponent !== null) {
+      scored.push(own);
+      conceded.push(opponent);
+    }
   }
 
   return {
-    gf: average(scored),
-    ga: average(conceded),
-    n: completed.length
+    games: scored.length,
+    scored: average(scored),
+    conceded: average(conceded)
   };
 }
 
-async function analyze(url, env, origin) {
-  const homeName = url.searchParams.get("home")?.trim();
-  const awayName = url.searchParams.get("away")?.trim();
-  const leagueName = url.searchParams.get("league")?.trim();
-  const country = url.searchParams.get("country")?.trim() || "";
-  const season = url.searchParams.get("season")?.trim() || "";
+async function analyzeRealFootball(url, env) {
+  const home = (url.searchParams.get("home") || "").trim();
+  const away = (url.searchParams.get("away") || "").trim();
+  const leagueName = (url.searchParams.get("league") || "").trim();
+  const country = (url.searchParams.get("country") || "").trim();
+  const season = (url.searchParams.get("season") || "").trim();
 
-  if (!homeName || !awayName || !leagueName) {
+  if (!home || !away || !leagueName) {
+    return json({ error: "Home team, away team and league are required." },400);
+  }
+
+  const league = await findLeague(leagueName,country,env);
+  if (!league) {
     return json({
-      error: "Provide home, away and league parameters.",
-      example:
-        "/api/analyze?home=Arsenal&away=Chelsea&league=Premier%20League&country=England"
-    }, 400, origin);
+      error: "The requested league could not be matched. Check the league name and country."
+    },404);
   }
 
-  if (normalize(homeName) === normalize(awayName)) {
+  const matches = await getLeagueMatches(league,season,env);
+  const homeRates = teamRates(matches,home);
+  const awayRates = teamRates(matches,away);
+
+  if (homeRates.games < 3 || awayRates.games < 3) {
     return json({
-      error: "Home and away teams must be different."
-    }, 400, origin);
+      error: "There is not enough completed match data for both teams. At least three usable matches per team are required."
+    },422);
   }
 
-  const league = await findLeague(leagueName, country, env);
-  const matches = await getLeagueMatches(league, season, env);
+  const leagueHomeAverage = average(matches.filter(isFinished)
+    .map(m => getGoals(m,"home")).filter(v => v !== null));
+  const leagueAwayAverage = average(matches.filter(isFinished)
+    .map(m => getGoals(m,"away")).filter(v => v !== null));
 
-  if (!matches.length) {
-    throw new Error(
-      "No completed matches were returned for this league and season."
-    );
-  }
+  const baseHome = leagueHomeAverage || 1.35;
+  const baseAway = leagueAwayAverage || 1.10;
 
-  const homeExists = matches.some(match =>
-    normalize(getTeamName(match, "home")) === normalize(homeName) ||
-    normalize(getTeamName(match, "away")) === normalize(homeName)
-  );
+  const homeAttack = homeRates.scored / baseHome;
+  const homeDefence = homeRates.conceded / baseAway;
+  const awayAttack = awayRates.scored / baseAway;
+  const awayDefence = awayRates.conceded / baseHome;
 
-  const awayExists = matches.some(match =>
-    normalize(getTeamName(match, "home")) === normalize(awayName) ||
-    normalize(getTeamName(match, "away")) === normalize(awayName)
-  );
-
-  if (!homeExists || !awayExists) {
-    throw new Error(
-      "One or both teams were not found in this league's available match data. Check the team names and league."
-    );
-  }
-
-  const homeRates = teamRates(matches, homeName);
-  const awayRates = teamRates(matches, awayName);
-
-  if (homeRates.n < 3 || awayRates.n < 3) {
-    throw new Error(
-      "Insufficient completed league matches. At least 3 recent matches per team are required."
-    );
-  }
-
-  const homeLambda = Math.max(
-    0.15,
-    Math.min(4,
-      ((homeRates.gf + awayRates.ga) / 2) * 1.08
-    )
-  );
-
-  const awayLambda = Math.max(
-    0.15,
-    Math.min(4,
-      ((awayRates.gf + homeRates.ga) / 2) * 0.92
-    )
-  );
+  const homeLambda = Math.max(0.15,Math.min(4,baseHome * homeAttack * awayDefence));
+  const awayLambda = Math.max(0.15,Math.min(4,baseAway * awayAttack * homeDefence));
 
   return json({
-    fixture: {
-      home: homeName,
-      away: awayName,
-      league: league.name,
-      country: league.country || null
+    success:true,
+    message:"A statistical estimate was calculated from available completed league matches.",
+    fixture:`${home} vs ${away}`,
+    league:getLeagueName(league),
+    country:getCountry(league),
+    dataProvider:"PitchAPI",
+    sample:{
+      homeTeamMatches:homeRates.games,
+      awayTeamMatches:awayRates.games
     },
-    sample: {
-      home: homeRates.n,
-      away: awayRates.n
-    },
-    teamRates: {
-      home: {
-        averageGoalsScored: +homeRates.gf.toFixed(2),
-        averageGoalsConceded: +homeRates.ga.toFixed(2)
-      },
-      away: {
-        averageGoalsScored: +awayRates.gf.toFixed(2),
-        averageGoalsConceded: +awayRates.ga.toFixed(2)
-      }
-    },
-    expectedGoals: {
-      home: +homeLambda.toFixed(2),
-      away: +awayLambda.toFixed(2)
-    },
-    probabilities: scoreModel(homeLambda, awayLambda),
-    model: "Match IQ Poisson baseline using up to 10 recent completed matches per team in the selected league",
-    dataProvider: "PitchAPI",
-    disclaimer:
-      "These are statistical estimates, not guarantees. This initial model is not yet calibrated or backtested. It uses league-specific goal averages and does not yet account for injuries, confirmed lineups, venue-specific form, xG trends or betting odds."
-  }, 200, origin);
+    predictions:scoreModel(homeLambda,awayLambda),
+    disclaimer:"These are statistical estimates, not guaranteed outcomes. Team availability, lineups, injuries and other factors may not be included."
+  });
+}
+
+function validOdds(value) {
+  const n = Number(value);
+  return Number.isFinite(n) && n > 1 ? n : null;
+}
+
+async function virtualReview(request) {
+  let body;
+  try { body = await request.json(); }
+  catch { return json({error:"Invalid JSON body."},400); }
+
+  const home = String(body.home || "").trim();
+  const away = String(body.away || "").trim();
+  const provider = String(body.provider || "Other / unknown").trim();
+
+  if (!home || !away) return json({error:"Both participants are required."},400);
+
+  const odds = {
+    Home:validOdds(body.odds?.home),
+    Draw:validOdds(body.odds?.draw),
+    Away:validOdds(body.odds?.away)
+  };
+
+  const available = Object.entries(odds).filter(([,v]) => v !== null);
+  let impliedProbabilities = null;
+
+  if (available.length) {
+    const raw = available.map(([name,value]) => [name,1/value]);
+    const total = raw.reduce((sum,item) => sum + item[1],0);
+    impliedProbabilities = Object.fromEntries(
+      raw.map(([name,value]) => [name,Math.round(value/total*1000)/10])
+    );
+  }
+
+  return json({
+    success:true,
+    fixture:`${home} vs ${away}`,
+    provider,
+    impliedProbabilities,
+    message:available.length
+      ? "These percentages are normalised implied probabilities from the odds you supplied. They are not an independent prediction or proof of a provider connection."
+      : "No valid odds were supplied. There is not enough verified evidence to rank an outcome.",
+    disclaimer:"Virtual football may use random-number generation. Past results and participant names do not reliably predict future results. No live bookmaker feed was queried."
+  });
+}
+
+async function handleApi(request, env, url) {
+  if (url.pathname === "/api/health" && request.method === "GET") {
+    return json({
+      service:"Match IQ API",
+      status:"running",
+      pitchApi:env.PITCHAPI_KEY ? "configured" : "missing secret",
+      database: "not connected by this Worker version",
+      predictionEngine:"Poisson statistical baseline",
+      endpoints:[
+        "/api/health",
+        "/api/leagues",
+        "/api/analyze?home=Arsenal&away=Chelsea&league=Premier%20League&country=England",
+        "/api/virtual/review"
+      ]
+    });
+  }
+
+  if (url.pathname === "/api/leagues" && request.method === "GET") {
+    const data = await pitch("/leagues",env);
+    const search = (url.searchParams.get("search") || "").toLowerCase();
+    let leagues = getArray(data);
+
+    if (search) {
+      leagues = leagues.filter(item =>
+        `${getLeagueName(item)} ${getCountry(item)}`.toLowerCase().includes(search)
+      );
+    }
+
+    return json({success:true,leagues});
+  }
+
+  if (url.pathname === "/api/analyze" && request.method === "GET") {
+    return analyzeRealFootball(url,env);
+  }
+
+  if (url.pathname === "/api/virtual/review" && request.method === "POST") {
+    return virtualReview(request);
+  }
+
+  if (url.pathname === "/api/live") {
+    return json({
+      error:"Live scores are not enabled. A live-score provider must be connected first."
+    },501);
+  }
+
+  return json({error:"API endpoint not found."},404);
 }
 
 export default {
   async fetch(request, env) {
-    const origin = request.headers.get("Origin") || "*";
-
-    if (request.method === "OPTIONS") {
-      return new Response(null, {
-        headers: cors(origin)
-      });
-    }
-
     const url = new URL(request.url);
 
-    // Serve the real Match IQ website and its static files.
-    // Cloudflare serves the root index.html through this binding.
-    if (!url.pathname.startsWith("/api/")) {
-      if (!env.ASSETS) {
-        return json({
-          error: "Website assets are not configured.",
-          instruction: "Check the [assets] configuration in wrangler.toml."
-        }, 500, origin);
-      }
+    if (request.method === "OPTIONS") {
+      return new Response(null,{status:204,headers:corsHeaders});
+    }
 
+    if (url.pathname.startsWith("/api/")) {
+      try {
+        return await handleApi(request,env,url);
+      } catch (error) {
+        return json({error:error.message || "Internal server error."},500);
+      }
+    }
+
+    if (env.ASSETS) {
       return env.ASSETS.fetch(request);
     }
 
-    if (request.method !== "GET") {
-      return json({
-        error: "Only GET requests are supported."
-      }, 405, origin);
-    }
-
-    try {
-      if (url.pathname === "/api/health") {
-        return json({
-          ok: true,
-          service: "Match IQ API",
-          provider: env.PITCHAPI_KEY
-            ? "PitchAPI configured"
-            : "Missing PITCHAPI_KEY",
-          predictionEngine: "Poisson baseline",
-          website: "Static assets enabled"
-        }, 200, origin);
-      }
-
-      if (url.pathname === "/api/leagues") {
-        const leagues = await getLeagues(env);
-        const search = normalize(
-          url.searchParams.get("search") || ""
-        );
-
-        const filtered = search
-          ? leagues.filter(league =>
-              normalize(league.name).includes(search) ||
-              normalize(league.country).includes(search)
-            )
-          : leagues;
-
-        return json({
-          count: filtered.length,
-          leagues: filtered.map(league => ({
-            id: league.id,
-            name: league.name,
-            country: league.country,
-            seasons: league.seasons || []
-          }))
-        }, 200, origin);
-      }
-
-      if (url.pathname === "/api/analyze") {
-        return await analyze(url, env, origin);
-      }
-
-      if (url.pathname === "/api/live") {
-        return json({
-          error: "Live scores are temporarily disabled while Match IQ prediction development is in progress."
-        }, 501, origin);
-      }
-
-      return json({
-        error: "API endpoint not found."
-      }, 404, origin);
-
-    } catch (error) {
-      return json({
-        error: error.message || "Unexpected server error"
-      }, 502, origin);
-    }
+    return json({error:"Website assets binding is unavailable."},500);
   }
 };
